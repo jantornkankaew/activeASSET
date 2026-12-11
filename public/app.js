@@ -4819,7 +4819,7 @@ function renderCurrentPreviewItem() {
 
   if (titleEl) titleEl.textContent = att.name || 'ตัวอย่างไฟล์';
   if (metaEl) metaEl.textContent = sizeStr ? `${sizeStr}` : '';
-  if (iconEl) iconEl.textContent = icon;
+  if (iconEl) iconEl.innerHTML = icon;
   if (linkEl) {
     linkEl.href = att.url;
     linkEl.setAttribute('download', att.name || 'download');
