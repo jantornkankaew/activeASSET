@@ -18412,6 +18412,7 @@ function setupEventListeners() {
       }
     }
   }
+  window.loadAssetAuditLogs = loadAssetAuditLogs;
 
   state.auditLogSortOrder = 'desc';
 
@@ -21680,7 +21681,9 @@ async function patchStockAsset(tagId, payload) {
     if (freshAsset) {
       state.currentDetailAsset = freshAsset;
     }
-    loadAssetAuditLogs(state.currentDetailAsset);
+    if (typeof window.loadAssetAuditLogs === 'function' && state.currentDetailAsset) {
+      window.loadAssetAuditLogs(state.currentDetailAsset);
+    }
   }
 
   return data;
