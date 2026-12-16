@@ -1626,14 +1626,22 @@
         </div>
 
         <div class="print-navbar-right">
-          <button type="button" class="btn btn-primary btn-print-action" id="btnPrintReturnSlipDirect" style="display:inline-flex; align-items:center; gap:6px;">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="6 9 6 2 18 2 18 9"></polyline>
-              <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
-              <rect x="6" y="14" width="12" height="8"></rect>
-            </svg>
-            <span>สั่งพิมพ์ / บันทึกเป็น PDF</span>
-          </button>
+          <div class="print-toolbar-right">
+            <button type="button" class="btn btn-navbar-action btn-send-email btn-navbar-icon-only" id="btnOpenSendReturnEmailModal" title="ส่งใบคืนทาง Email ให้ลูกค้า" aria-label="ส่งใบคืนทาง Email">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect width="20" height="16" x="2" y="4" rx="2"></rect>
+                <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+              </svg>
+            </button>
+            <button type="button" class="btn btn-primary btn-print-action" id="btnPrintReturnSlipDirect" style="display:inline-flex; align-items:center; gap:6px;">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                <rect x="6" y="14" width="12" height="8"></rect>
+              </svg>
+              <span>สั่งพิมพ์ / บันทึกเป็น PDF</span>
+            </button>
+          </div>
         </div>
       </header>
 

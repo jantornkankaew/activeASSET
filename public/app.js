@@ -789,6 +789,9 @@ function syncNavigationFromHash() {
     } else if (param.startsWith('dispatch-')) {
       const loanId = decodeURIComponent(param.replace('dispatch-', ''));
       openDispatchModal(loanId, false);
+    } else if (param.startsWith('return-slip-')) {
+      const loanId = decodeURIComponent(param.replace('return-slip-', ''));
+      openReturnSlipModal(loanId);
     } else if (param.startsWith('return-')) {
       const loanId = decodeURIComponent(param.replace('return-', ''));
       openReturnModal(loanId, false);
@@ -10702,6 +10705,48 @@ ${[phone, website].filter(Boolean).join(' • ')}
 ${companyName}`;
 }
 
+function generateReturnSlipEmailText(loan, company) {
+  const returnDocId = loan.return_doc_id || `${loan.id}-RE`;
+  const customerName = loan.customer_name || loan.borrower_name || 'ลูกค้าผู้มีอุปการคุณ';
+  const companyName = company.company_name || 'บริษัท แอคทีฟ 5 จำกัด';
+  const phone = company.company_phone ? `โทร: ${company.company_phone}` : '';
+  const website = company.company_website || '';
+  const returnDateStr = loan.supplier_return_timestamp || loan.sale_return_timestamp || loan.return_date || new Date().toISOString();
+
+  const itemsText = (loan.items || []).map((it, idx) => {
+    const accList = (it.loan_accessories && it.loan_accessories.length > 0)
+      ? ` | อุปกรณ์เสริม: ${it.loan_accessories.join(', ')}`
+      : '';
+    const snText = it.serial_no ? `(S/N: ${it.serial_no})` : '';
+    const brandModel = `${it.brand || ''} ${it.model || ''}`.trim();
+    return `${idx + 1}. ${brandModel} ${snText}${accList}`.trim();
+  }).join('\n');
+
+  return `เรียน ${customerName}${loan.customer_company ? ` (${loan.customer_company})` : ''}
+
+เรื่อง: ใบยืนยันการส่งคืนอุปกรณ์ / ใบคืนเลขที่ ${returnDocId}
+
+บริษัทฯ ขอแจ้งยืนยันการรับคืน/ส่งคืนอุปกรณ์ตามเอกสารใบคืนเลขที่ ${returnDocId} (อ้างอิงใบยืม ${loan.id}) ดังต่อไปนี้:
+
+• เลขที่ใบคืน: ${returnDocId}
+• อ้างอิงใบยืม: ${loan.id}
+• วันที่ส่งคืน: ${formatShortDate(returnDateStr)}
+• วันที่ยืมเดิม: ${formatShortDate(loan.checkout_date)}
+• ผู้ประสานงาน / Sales: ${loan.borrower_name || '-'}
+
+รายการอุปกรณ์ที่ส่งคืน:
+${itemsText}
+
+* ได้รับเครื่องและอุปกรณ์เสริมที่ระบุไว้ข้างต้นคืนเรียบร้อยแล้ว
+
+หากมีข้อสงสัยหรือต้องการสอบถามข้อมูลเพิ่มเติม สามารถติดต่อได้ที่:
+${companyName}
+${[phone, website].filter(Boolean).join(' • ')}
+
+ขอแสดงความนับถือ,
+${companyName}`;
+}
+
 // ==========================================================================
 // MASTER DATA (ข้อมูลหลัก) FRONTEND LOGIC
 // ==========================================================================
@@ -11936,6 +11981,7 @@ function setupSendEmailModal() {
   const modal = document.getElementById('sendEmailModalDialog');
   const btnOpen = document.getElementById('btnOpenSendEmailModal');
   const btnOpenMobile = document.getElementById('btnOpenSendEmailModalMobile');
+  const btnOpenReturn = document.getElementById('btnOpenSendReturnEmailModal');
   const btnClose = document.getElementById('btnCloseSendEmailModal');
   const btnCancel = document.getElementById('btnCancelSendEmail');
   const btnCopy = document.getElementById('btnCopyEmailBody');
@@ -11943,17 +11989,22 @@ function setupSendEmailModal() {
 
   if (!modal) return;
 
-  function openEmailModal() {
-    const loan = state.loans.find(l => l.id === state.activePrintLoanId);
+  function openEmailModal(docType = 'loan') {
+    const isReturn = docType === 'return';
+    const targetLoanId = isReturn ? (state.activeReturnSlipLoanId || state.activePrintLoanId) : state.activePrintLoanId;
+    const loan = state.loans.find(l => l.id === targetLoanId);
     if (!loan) {
-      showAlert('ไม่พบข้อมูลเอกสารใบยืมที่ต้องการส่งอีเมล');
+      showAlert(isReturn ? 'ไม่พบข้อมูลเอกสารใบคืนที่ต้องการส่งอีเมล' : 'ไม่พบข้อมูลเอกสารใบยืมที่ต้องการส่งอีเมล');
       return;
     }
+    state.activeEmailDocType = isReturn ? 'return' : 'loan';
+    state.activePrintLoanId = loan.id;
+    const docId = isReturn ? (loan.return_doc_id || `${loan.id}-RE`) : loan.id;
     const c = state.companySettings || {};
 
     const subEl = document.getElementById('sendEmailModalSubtitle');
     if (subEl) {
-      subEl.textContent = `${loan.id} • ${loan.customer_name || loan.borrower_name}${loan.customer_company ? ` (${loan.customer_company})` : ''}`;
+      subEl.textContent = `${docId}${isReturn ? ' (ใบคืน)' : ''} • ${loan.customer_name || loan.borrower_name}${loan.customer_company ? ` (${loan.customer_company})` : ''}`;
     }
 
     const toInp = document.getElementById('emailToInput');
@@ -12015,20 +12066,24 @@ function setupSendEmailModal() {
 
     const subjInp = document.getElementById('emailSubjectInput');
     if (subjInp) {
-      subjInp.value = `[ใบยืมอุปกรณ์ ${loan.purpose || 'DEMO'}] ${loan.id} - ${loan.customer_name || loan.borrower_name} (${c.company_name || 'Active 5'})`;
+      subjInp.value = isReturn
+        ? `[ใบคืนสินค้า / Return Receipt] ${docId} - ${loan.customer_name || loan.borrower_name} (${c.company_name || 'Active 5'})`
+        : `[ใบยืมอุปกรณ์ ${loan.purpose || 'DEMO'}] ${loan.id} - ${loan.customer_name || loan.borrower_name} (${c.company_name || 'Active 5'})`;
     }
 
     const bodyArea = document.getElementById('emailBodyTextarea');
     if (bodyArea) {
-      bodyArea.value = generateLoanEmailText(loan, c);
+      bodyArea.value = isReturn ? generateReturnSlipEmailText(loan, c) : generateLoanEmailText(loan, c);
     }
 
     const attachNameEl = document.getElementById('emailAttachmentFileName');
-    if (attachNameEl) attachNameEl.textContent = `${loan.id}.pdf`;
+    if (attachNameEl) attachNameEl.textContent = `${docId}.pdf`;
 
     const previewPdfBtn = document.getElementById('btnPreviewPdfDownload');
     if (previewPdfBtn) {
-      previewPdfBtn.href = `/api/loans/${encodeURIComponent(loan.id)}/pdf`;
+      previewPdfBtn.href = isReturn
+        ? `/api/loans/${encodeURIComponent(loan.id)}/pdf?type=return`
+        : `/api/loans/${encodeURIComponent(loan.id)}/pdf`;
     }
 
     // Set Dynamic Direct Send button text with active provider
@@ -12054,8 +12109,9 @@ function setupSendEmailModal() {
     }
   }
 
-  btnOpen?.addEventListener('click', openEmailModal);
-  btnOpenMobile?.addEventListener('click', openEmailModal);
+  btnOpen?.addEventListener('click', () => openEmailModal('loan'));
+  btnOpenMobile?.addEventListener('click', () => openEmailModal('loan'));
+  btnOpenReturn?.addEventListener('click', () => openEmailModal('return'));
 
   const closeModal = (e) => smoothCloseDialog(modal, e?.currentTarget);
   btnClose?.addEventListener('click', closeModal);
@@ -12113,7 +12169,7 @@ function setupSendEmailModal() {
       const res = await fetch(`/api/loans/${encodeURIComponent(loanId)}/send-email-direct`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ to, cc, subject, body })
+        body: JSON.stringify({ to, cc, subject, body, docType: state.activeEmailDocType || 'loan' })
       });
       const data = await res.json();
 
@@ -13505,6 +13561,9 @@ function renderReturnSlipSheet(loan, sizeClass = 'size-a4') {
 function openReturnSlipModal(loanId) {
   const loan = state.loans.find(l => l.id === loanId);
   if (!loan) return;
+
+  state.activeReturnSlipLoanId = loan.id;
+  state.activePrintLoanId = loan.id;
 
   const dialog = document.getElementById('returnSlipDialog');
   if (!dialog) return;

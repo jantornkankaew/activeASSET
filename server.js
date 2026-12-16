@@ -4305,17 +4305,20 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, getFullState());
     }
 
-    // Direct PDF Download of Loan Gate Pass
+    // Direct PDF Download of Loan Gate Pass or Return Slip
     if (pathname.match(/^\/api\/loans\/[^/]+\/pdf$/) && req.method === 'GET') {
       const loanId = pathname.split('/')[3];
       const loan = db.prepare('SELECT * FROM loans WHERE id = ?').get(loanId);
       if (!loan) return sendJson(res, 404, { error: 'ไม่พบใบยืมนี้' });
 
+      const docType = urlObj.searchParams.get('type') === 'return' ? 'return' : 'loan';
+      const docId = docType === 'return' ? (loan.return_doc_id || `${loanId}-RE`) : loanId;
+
       try {
-        const pdfBuffer = await generateLoanPdf(loanId, { serverPort: PORT });
+        const pdfBuffer = await generateLoanPdf(loanId, { serverPort: PORT, docType });
         res.writeHead(200, {
           'Content-Type': 'application/pdf',
-          'Content-Disposition': `attachment; filename="${loanId}.pdf"`,
+          'Content-Disposition': `attachment; filename="${docId}.pdf"`,
           'Content-Length': pdfBuffer.length
         });
         return res.end(pdfBuffer);
@@ -4332,9 +4335,14 @@ const server = http.createServer(async (req, res) => {
 
       const settings = getCompanySettings();
       const body = await parseJsonBody(req);
+      const docType = body.docType === 'return' ? 'return' : 'loan';
+      const docId = docType === 'return' ? (loan.return_doc_id || `${loanId}-RE`) : loanId;
       const to = String(body.to || '').trim();
       const cc = String(body.cc || '').trim();
-      const subject = String(body.subject || `ใบยืมอุปกรณ์ / Gate Pass ${loanId}`).trim();
+      const subject = String(
+        body.subject ||
+        (docType === 'return' ? `ใบคืนสินค้า / Return Receipt ${docId}` : `ใบยืมอุปกรณ์ / Gate Pass ${loanId}`)
+      ).trim();
       const bodyText = String(body.body || '').trim();
 
       if (!to) {
@@ -4350,10 +4358,10 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      // 1. Generate PDF of loan document
+      // 1. Generate PDF of loan or return document
       let pdfBuffer;
       try {
-        pdfBuffer = await generateLoanPdf(loanId, { serverPort: PORT });
+        pdfBuffer = await generateLoanPdf(loanId, { serverPort: PORT, docType });
       } catch (pdfErr) {
         return sendJson(res, 500, { error: `สร้างไฟล์ PDF ไม่สำเร็จ: ${pdfErr.message}` });
       }
@@ -4367,7 +4375,7 @@ const server = http.createServer(async (req, res) => {
           bodyText,
           attachments: [
             {
-              filename: `${loanId}.pdf`,
+              filename: `${docId}.pdf`,
               contentType: 'application/pdf',
               content: pdfBuffer
             }
@@ -4383,7 +4391,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, {
           success: true,
           provider: mailRes.provider,
-          message: `ส่งอีเมลผ่าน ${providerLabel} พร้อมแนบเอกสาร PDF (${loanId}.pdf) ให้ ${to} เรียบร้อยแล้ว`,
+          message: `ส่งอีเมลผ่าน ${providerLabel} พร้อมแนบเอกสาร PDF (${docId}.pdf) ให้ ${to} เรียบร้อยแล้ว`,
           state: getFullState()
         });
       } catch (mailErr) {
