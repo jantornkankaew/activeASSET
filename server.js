@@ -3361,6 +3361,19 @@ const server = http.createServer(async (req, res) => {
               itemNote,
               JSON.stringify(itemAttachments)
             );
+
+            if (matchedTagId) {
+              const custLabel = customerCompany ? `${customerCompany} (${customerName})` : (customerName || 'ลูกค้า');
+              logAssetActivity(
+                db,
+                matchedTagId,
+                'LOAN_RESERVED',
+                `ระบุในใบยืม ${loanId}`,
+                `ใบยืม: ${loanId} • ลูกค้า: ${custLabel} • ผู้ยืม: ${borrowerName} • วัตถุประสงค์: ${purpose}`,
+                borrowerName || createdBy,
+                { loanId, customer: custLabel }
+              );
+            }
           }
         }
 
@@ -3610,6 +3623,17 @@ const server = http.createServer(async (req, res) => {
                 updated_at = datetime('now', 'localtime')
             WHERE tag_id = ?
           `).run(loanId, itemSource, JSON.stringify(itemAcc), asset.tag_id);
+
+          const custLabel = loan.customer_company ? `${loan.customer_company} (${loan.customer_name})` : (loan.customer_name || 'ลูกค้า');
+          logAssetActivity(
+            db,
+            asset.tag_id,
+            'DISPATCH',
+            `จ่ายเครื่องออกจากคลัง (${loanId})`,
+            `ใบยืม: ${loanId} • จัดของส่งมอบลูกค้า ${custLabel}`,
+            (body.dispatcher_name || '').trim() || loan.borrower_name || 'เจ้าหน้าที่คลัง',
+            { loanId, customer: custLabel }
+          );
         }
 
         const sigUrl = body.borrower_signature
@@ -3684,6 +3708,19 @@ const server = http.createServer(async (req, res) => {
         signedAt,
         loanId
       );
+
+      const deliveredItems = db.prepare("SELECT DISTINCT tag_id FROM loan_items WHERE loan_id = ? AND tag_id != ''").all(loanId);
+      for (const di of deliveredItems) {
+        logAssetActivity(
+          db,
+          di.tag_id,
+          'DELIVER',
+          `ส่งมอบสินค้าหน้างาน (${loanId})`,
+          `ใบยืม: ${loanId} • ผู้ส่ง: ${sender} • ผู้รับ: ${receiver}${gps ? ` • พิกัด: ${gps}` : ''}`,
+          sender,
+          { loanId, delivery_receiver: receiver, delivery_gps: gps }
+        );
+      }
 
       notifyStateChange('deliver_loan', { id: loanId });
       return sendJson(res, 200, getFullState());
@@ -4428,6 +4465,15 @@ const server = http.createServer(async (req, res) => {
                   updated_at = datetime('now', 'localtime')
               WHERE tag_id = ?
             `).run(item.tag_id);
+            logAssetActivity(
+              db,
+              item.tag_id,
+              'RETURN',
+              `รับคืนสินค้ารอตรวจ QC (${returnDocId})`,
+              `ใบคืน: ${returnDocId} (อ้างอิงใบยืม: ${loanId}) • รับคืนจากลูกค้าเข้ารอตรวจ QC`,
+              returnReceiver || 'เจ้าหน้าที่คลัง',
+              { loanId, returnDocId }
+            );
           }
         }
 
@@ -4576,8 +4622,8 @@ const server = http.createServer(async (req, res) => {
 
               const returnDocId = `${loanId}-RE`;
               const qcPassText = qcStatus === 'Pass' ? 'ผ่าน (สมบูรณ์)' : 'มีตำหนิ/อุปกรณ์ไม่ครบ';
-              logAssetActivity(db, ri.tag_id, 'QC', 'ตรวจสภาพ QC คืนเครื่อง', `ใบยืม ${loanId} • ผลการตรวจ: ${qcPassText} ${qcNote ? `• ${qcNote}` : ''}`, body.qc_by || 'เจ้าหน้าที่ QC', { loanId, returnDocId, qcStatus, qcNote, missingAcc });
-              logAssetActivity(db, ri.tag_id, 'RETURN', 'รับคืนสินค้าเข้าคลัง Demo', `ใบคืน ${returnDocId} (อ้างอิงใบยืม ${loanId}) • รับคืนเข้าคลังเรียบร้อย`, body.received_by || 'เจ้าหน้าที่คลัง', { loanId, returnDocId });
+              logAssetActivity(db, ri.tag_id, 'QC', `ตรวจสภาพ QC คืนเครื่อง (${loanId})`, `ใบยืม: ${loanId} • ใบคืน: ${returnDocId} • ผลการตรวจ: ${qcPassText} ${qcNote ? `• ${qcNote}` : ''}`, body.qc_by || 'เจ้าหน้าที่ QC', { loanId, returnDocId, qcStatus, qcNote, missingAcc });
+              logAssetActivity(db, ri.tag_id, 'RETURN', `รับคืนสินค้าเข้าคลัง Demo (${returnDocId})`, `ใบคืน: ${returnDocId} (อ้างอิงใบยืม: ${loanId}) • รับคืนเข้าคลังเรียบร้อย`, body.received_by || 'เจ้าหน้าที่คลัง', { loanId, returnDocId });
             }
           } else {
             // STEP 1: Receiving from customer -> Send to QC queue or Supplier/Sale Return queue
@@ -4725,7 +4771,7 @@ const server = http.createServer(async (req, res) => {
                 WHERE tag_id = ?
               `).run(it.tag_id);
 
-              logAssetActivity(db, it.tag_id, 'RETURN_SUPPLIER', 'ส่งคืนสินค้าให้ Supplier', `ใบคืน ${returnDocId} (อ้างอิงใบยืม ${loanId}) • ผู้ส่ง: ${supplierSender} • ผู้รับ: ${supplierReceiver}${supplierGps ? ` • พิกัด: ${supplierGps}` : ''}`, supplierSender, { loanId, returnDocId, supplierSender, supplierReceiver, supplierGps });
+              logAssetActivity(db, it.tag_id, 'RETURN_SUPPLIER', `ส่งคืนสินค้าให้ Supplier (${returnDocId})`, `ใบคืน: ${returnDocId} (อ้างอิงใบยืม: ${loanId}) • ผู้ส่ง: ${supplierSender} • ผู้รับ: ${supplierReceiver}${supplierGps ? ` • พิกัด: ${supplierGps}` : ''}`, supplierSender, { loanId, returnDocId, supplierSender, supplierReceiver, supplierGps });
             }
           } else if (src === 'คลังขาย') {
             const action = saleActions[it.tag_id] === 'convert_to_demo' ? 'convert_to_demo' : 'return_to_sale';
@@ -4760,7 +4806,7 @@ const server = http.createServer(async (req, res) => {
                 `).run(it.tag_id);
               }
               const isDemo = action === 'convert_to_demo';
-              logAssetActivity(db, it.tag_id, 'RETURN_SALE', isDemo ? 'คืนสต็อกและตีเป็น Demo' : 'คืนสินค้าเข้าคลังขาย', `ใบคืน ${returnDocId} (อ้างอิงใบยืม ${loanId}) • ผู้ดำเนินการ: ${saleSender}`, saleSender, { loanId, returnDocId, action, saleSender });
+              logAssetActivity(db, it.tag_id, 'RETURN_SALE', `${isDemo ? 'คืนสต็อกและตีเป็น Demo' : 'คืนสินค้าเข้าคลังขาย'} (${returnDocId})`, `ใบคืน: ${returnDocId} (อ้างอิงใบยืม: ${loanId}) • ผู้ดำเนินการ: ${saleSender}`, saleSender, { loanId, returnDocId, action, saleSender });
             }
           }
         }
@@ -5109,6 +5155,90 @@ const server = http.createServer(async (req, res) => {
         }
 
         // Re-query newly created logs
+        existingLogs = db.prepare(`
+          SELECT * FROM asset_audit_logs
+          WHERE tag_id = ?
+          ORDER BY created_at DESC, id DESC
+        `).all(tagId);
+      }
+
+      // Sync any missing loan lifecycle audit logs (even if asset already has prior logs)
+      const allAssetLoanRows = db.prepare(`
+        SELECT 
+          li.*,
+          l.id AS loan_id,
+          l.return_doc_id,
+          l.borrower_name,
+          l.customer_company,
+          l.customer_name,
+          l.purpose,
+          l.checkout_date,
+          l.due_date,
+          l.return_date,
+          l.delivery_sender,
+          l.delivery_receiver,
+          l.delivery_timestamp,
+          l.supplier_return_sender,
+          l.supplier_return_receiver,
+          l.supplier_return_timestamp,
+          l.sale_return_sender,
+          l.status AS loan_status,
+          l.created_at AS loan_created_at
+        FROM loan_items li
+        JOIN loans l ON li.loan_id = l.id
+        WHERE li.tag_id = ? OR (li.serial_no = ? AND ? != '')
+        ORDER BY l.checkout_date ASC, l.created_at ASC
+      `).all(tagId, asset.serial_no || '', asset.serial_no || '');
+
+      const hasLogFor = (actionTypes, targetLoanId) => existingLogs.some(el => {
+        if (!actionTypes.includes(el.action_type)) return false;
+        try {
+          const m = JSON.parse(el.metadata_json || '{}');
+          if (m.loanId === targetLoanId) return true;
+        } catch (_) {}
+        return (el.details || '').includes(targetLoanId) || (el.action_title || '').includes(targetLoanId);
+      });
+
+      let addedMissingLoanLog = false;
+      for (const lr of allAssetLoanRows) {
+        const cust = lr.customer_company ? `${lr.customer_company} (${lr.customer_name})` : (lr.customer_name || 'ลูกค้า');
+        const returnDocId = lr.return_doc_id || `${lr.loan_id}-RE`;
+
+        if (!hasLogFor(['LOAN_RESERVED'], lr.loan_id)) {
+          logAssetActivity(db, tagId, 'LOAN_RESERVED', `ระบุในใบยืม ${lr.loan_id}`, `ใบยืม: ${lr.loan_id} • ลูกค้า: ${cust} • ผู้ยืม: ${lr.borrower_name} • วัตถุประสงค์: ${lr.purpose || 'ยืมใช้งาน'}`, lr.borrower_name, { loanId: lr.loan_id, customer: cust }, lr.loan_created_at);
+          addedMissingLoanLog = true;
+        }
+        if (lr.loan_status !== 'Requested' && !hasLogFor(['DISPATCH'], lr.loan_id)) {
+          logAssetActivity(db, tagId, 'DISPATCH', `จ่ายเครื่องออกจากคลัง (${lr.loan_id})`, `ใบยืม: ${lr.loan_id} • จัดของส่งมอบลูกค้า ${cust}`, lr.borrower_name, { loanId: lr.loan_id }, lr.checkout_date ? `${lr.checkout_date} 09:00:00` : lr.loan_created_at);
+          addedMissingLoanLog = true;
+        }
+        if ((lr.delivery_timestamp || ['Delivered', 'Pending_QC', 'Pending_Return_Supplier_Sale', 'Returned'].includes(lr.loan_status)) && !hasLogFor(['DELIVER'], lr.loan_id)) {
+          const sender = lr.delivery_sender || lr.borrower_name;
+          const receiver = lr.delivery_receiver || lr.customer_name || 'ลูกค้า';
+          logAssetActivity(db, tagId, 'DELIVER', `ส่งมอบสินค้าหน้างาน (${lr.loan_id})`, `ใบยืม: ${lr.loan_id} • ผู้ส่ง: ${sender} • ผู้รับ: ${receiver}`, sender, { loanId: lr.loan_id, delivery_receiver: receiver }, lr.delivery_timestamp || `${lr.checkout_date} 10:30:00`);
+          addedMissingLoanLog = true;
+        }
+        if ((lr.qc_status || lr.qc_checked_at) && !hasLogFor(['QC'], lr.loan_id)) {
+          const isPass = lr.qc_status === 'Pass';
+          logAssetActivity(db, tagId, 'QC', `ตรวจสภาพ QC คืนเครื่อง (${lr.loan_id})`, `ใบยืม: ${lr.loan_id} • ใบคืน: ${returnDocId} • ผลการตรวจ: ${isPass ? 'ผ่าน (สมบูรณ์)' : 'มีตำหนิ/อุปกรณ์ไม่ครบ'}`, lr.qc_inspector || 'เจ้าหน้าที่ QC', { loanId: lr.loan_id, returnDocId, qc_status: lr.qc_status }, lr.qc_checked_at || lr.return_date || `${lr.checkout_date} 16:00:00`);
+          addedMissingLoanLog = true;
+        }
+        if ((lr.returned || lr.loan_status === 'Returned') && !hasLogFor(['RETURN', 'RETURN_SUPPLIER', 'RETURN_SALE'], lr.loan_id)) {
+          const retAction = lr.return_action || '';
+          const retTime = lr.returned_at || lr.return_date || `${lr.checkout_date} 17:00:00`;
+          if (retAction === 'return_to_supplier') {
+            logAssetActivity(db, tagId, 'RETURN_SUPPLIER', `ส่งคืนสินค้าให้ Supplier (${returnDocId})`, `ใบคืน: ${returnDocId} (อ้างอิงใบยืม: ${lr.loan_id}) • ผู้ส่ง: ${lr.supplier_return_sender || lr.borrower_name} • ผู้รับ: ${lr.supplier_return_receiver || 'Supplier'}`, lr.supplier_return_sender || lr.borrower_name, { loanId: lr.loan_id, returnDocId }, lr.supplier_return_timestamp || retTime);
+          } else if (retAction === 'convert_to_demo') {
+            logAssetActivity(db, tagId, 'RETURN_SALE', `คืนสต็อกและตีเป็น Demo (${returnDocId})`, `ใบคืน: ${returnDocId} (อ้างอิงใบยืม: ${lr.loan_id}) • ตีเข้าคลัง Demo เรียบร้อย`, lr.sale_return_sender || lr.borrower_name, { loanId: lr.loan_id, returnDocId }, retTime);
+          } else if (retAction === 'return_to_sale') {
+            logAssetActivity(db, tagId, 'RETURN_SALE', `คืนสินค้าเข้าคลังขาย (${returnDocId})`, `ใบคืน: ${returnDocId} (อ้างอิงใบยืม: ${lr.loan_id}) • คืนเข้าคลังขายปกติ`, lr.sale_return_sender || lr.borrower_name, { loanId: lr.loan_id, returnDocId }, retTime);
+          } else {
+            logAssetActivity(db, tagId, 'RETURN', `รับคืนสินค้าเข้าคลัง Demo (${returnDocId})`, `ใบคืน: ${returnDocId} (อ้างอิงใบยืม: ${lr.loan_id}) • รับคืนเข้าคลังเรียบร้อย`, lr.borrower_name, { loanId: lr.loan_id, returnDocId }, retTime);
+          }
+          addedMissingLoanLog = true;
+        }
+      }
+      if (addedMissingLoanLog) {
         existingLogs = db.prepare(`
           SELECT * FROM asset_audit_logs
           WHERE tag_id = ?

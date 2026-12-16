@@ -18535,10 +18535,34 @@ function setupEventListeners() {
       const returnDocId = meta.returnDocId || (['RETURN', 'RETURN_SUPPLIER', 'RETURN_SALE'].includes(item.action_type) && loanId ? `${loanId}-RE` : '');
       const timeStr = item.created_at ? formatDateTimeThai(item.created_at) : '-';
 
+      const docPillsHtml = `
+        ${returnDocId && loanId ? `
+          <button type="button" class="doc-link-pill" data-open-return-slip="${escapeHtml(loanId)}" style="font-size:11px; padding:1px 7px; background:#f0fdfa; color:#0f766e; border-color:#99f6e4;" title="เปิดดูใบคืนสินค้า ${escapeHtml(returnDocId)}">
+            <span>ใบคืน: ${escapeHtml(returnDocId)}</span>
+            <svg class="doc-link-icon" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <line x1="10" y1="14" x2="21" y2="3"></line>
+            </svg>
+          </button>
+        ` : ''}
+        ${loanId ? `
+          <button type="button" class="doc-link-pill" data-open-loan="${escapeHtml(loanId)}" style="font-size:11px; padding:1px 7px;" title="เปิดดูใบยืม ${escapeHtml(loanId)}">
+            <span>ใบยืม: ${escapeHtml(loanId)}</span>
+            <svg class="doc-link-icon" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <line x1="10" y1="14" x2="21" y2="3"></line>
+            </svg>
+          </button>
+        ` : ''}
+      `.trim();
+
       // Minimal inline diffs (ไม่ใส่กรอบการ์ดซ้ำซ้อน)
       let bodyHtml = '';
       if (Array.isArray(meta.changesList) && meta.changesList.length > 0) {
         bodyHtml = `
+          ${docPillsHtml ? `<div class="audit-action-lead" style="margin-bottom:4px;"><span class="audit-action-title">${escapeHtml(item.action_title || 'แก้ไขข้อมูล')}</span>${docPillsHtml}</div>` : ''}
           <div class="audit-diff-inline">
             ${meta.changesList.map(ch => `
               <span class="diff-field">${escapeHtml(ch.field)}:</span>
@@ -18550,6 +18574,7 @@ function setupEventListeners() {
         `;
       } else if (item.action_type === 'UPDATE' && Array.isArray(meta.diffParts) && meta.diffParts.length > 0) {
         bodyHtml = `
+          ${docPillsHtml ? `<div class="audit-action-lead" style="margin-bottom:4px;"><span class="audit-action-title">${escapeHtml(item.action_title || 'แก้ไขข้อมูล')}</span>${docPillsHtml}</div>` : ''}
           <div class="audit-diff-inline">
             ${meta.diffParts.map(part => `<span class="diff-to">${escapeHtml(part)}</span>`).join(' • ')}
           </div>
@@ -18565,26 +18590,7 @@ function setupEventListeners() {
           <div class="audit-action-body">
             <div class="audit-action-lead">
               <span class="audit-action-title">${escapeHtml(item.action_title || '')}</span>
-              ${returnDocId && loanId ? `
-                <button type="button" class="doc-link-pill" data-open-return-slip="${escapeHtml(loanId)}" style="font-size:11px; padding:1px 7px; background:#f0fdfa; color:#0f766e; border-color:#99f6e4;" title="เปิดดูใบคืนสินค้า ${escapeHtml(returnDocId)}">
-                  <span>${escapeHtml(returnDocId)}</span>
-                  <svg class="doc-link-icon" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
-                    <polyline points="15 3 21 3 21 9"></polyline>
-                    <line x1="10" y1="14" x2="21" y2="3"></line>
-                  </svg>
-                </button>
-              ` : ''}
-              ${loanId ? `
-                <button type="button" class="doc-link-pill" data-open-loan="${escapeHtml(loanId)}" style="font-size:11px; padding:1px 7px;" title="เปิดดูใบยืม ${escapeHtml(loanId)}">
-                  <span>${escapeHtml(loanId)}</span>
-                  <svg class="doc-link-icon" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
-                    <polyline points="15 3 21 3 21 9"></polyline>
-                    <line x1="10" y1="14" x2="21" y2="3"></line>
-                  </svg>
-                </button>
-              ` : ''}
+              ${docPillsHtml}
             </div>
             ${detailsText ? `<div class="audit-action-desc">${escapeHtml(detailsText)}</div>` : ''}
           </div>
