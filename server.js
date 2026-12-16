@@ -325,6 +325,12 @@ try {
   db.exec(`ALTER TABLE loans ADD COLUMN sale_return_action_json TEXT DEFAULT '{}'`);
 } catch (e) {}
 try {
+  db.exec(`ALTER TABLE loans ADD COLUMN return_doc_id TEXT DEFAULT ''`);
+} catch (e) {}
+try {
+  db.exec(`UPDATE loans SET return_doc_id = id || '-RE' WHERE status IN ('Returned', 'Partially_Returned') AND (return_doc_id IS NULL OR return_doc_id = '')`);
+} catch (e) {}
+try {
   db.exec(`ALTER TABLE loan_items ADD COLUMN return_action TEXT DEFAULT ''`);
 } catch (e) {}
 
@@ -1285,6 +1291,7 @@ function initCustomersTable() {
     `).all();
     if (dirty && dirty.length > 0) {
       const updateStmt = db.prepare('UPDATE customers SET name = ? WHERE id = ?');
+      const returnDocId = `${loanId}-RE`;
       db.exec('BEGIN TRANSACTION');
       for (const r of dirty) {
         const cleaned = cleanCompanyName(r.name);
@@ -1783,6 +1790,7 @@ function getFullState() {
 
     const loanObj = {
       ...l,
+      return_doc_id: l.return_doc_id || (['Returned', 'Partially_Returned'].includes(l.status) ? `${l.id}-RE` : ''),
       before_photos: JSON.parse(l.before_photos_json || '[]'),
       after_photos: JSON.parse(l.after_photos_json || '[]'),
       delivery_photos: JSON.parse(l.delivery_photos_json || '[]'),
@@ -2063,6 +2071,7 @@ const server = http.createServer(async (req, res) => {
         VALUES (?, ?)
         ON CONFLICT(key) DO UPDATE SET value = excluded.value
       `);
+      const returnDocId = `${loanId}-RE`;
       db.exec('BEGIN TRANSACTION');
       try {
         for (const [k, v] of Object.entries(body)) {
@@ -2165,6 +2174,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 400, { error: 'ไม่สามารถลบบทบาทมาตรฐานของระบบ (admin หรือ user) ได้' });
       }
 
+      const returnDocId = `${loanId}-RE`;
       db.exec('BEGIN TRANSACTION');
       try {
         // Reassign all users with this role to 'user'
@@ -3195,6 +3205,7 @@ const server = http.createServer(async (req, res) => {
         : defaultDispatcherSig;
       const initialDispatcherSignedAt = initialDispatcherSig ? (body.dispatcher_signed_at || new Date().toISOString()) : '';
 
+      const returnDocId = `${loanId}-RE`;
       db.exec('BEGIN TRANSACTION');
       try {
         db.prepare(`
@@ -3386,6 +3397,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 400, { error: `ไม่สามารถยกเลิกใบยืมสถานะ "${loan.status}" ได้ (ยกเลิกได้เฉพาะใบที่ยังไม่ได้ส่งมอบสินค้า)` });
       }
 
+      const returnDocId = `${loanId}-RE`;
       db.exec('BEGIN TRANSACTION');
       try {
         // ปลดเครื่องที่ถูกจองหรือผูกไว้กับใบยืมนี้ให้กลับเป็น Available
@@ -3438,6 +3450,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 404, { error: 'ไม่พบรายการสินค้าที่ระบุในใบยืมนี้' });
       }
 
+      const returnDocId = `${loanId}-RE`;
       db.exec('BEGIN TRANSACTION');
       try {
         // If this item was linked to an asset, release it back to Available
@@ -3492,6 +3505,7 @@ const server = http.createServer(async (req, res) => {
       const existingBefore = JSON.parse(loan.before_photos_json || '[]');
       const finalBefore = body.before_photos !== undefined ? newBeforePhotos : existingBefore;
 
+      const returnDocId = `${loanId}-RE`;
       db.exec('BEGIN TRANSACTION');
       try {
         // Release any previously linked assets for this loan first
@@ -3706,7 +3720,8 @@ const server = http.createServer(async (req, res) => {
 
       // Case 1: Delivered Stage for Non-Admin - Edit due_date, source, quantity, notes, and record AUDIT LOGS
       if (isDeliveredStage && !isAdmin) {
-        db.exec('BEGIN TRANSACTION');
+        const returnDocId = `${loanId}-RE`;
+      db.exec('BEGIN TRANSACTION');
         try {
           const actor = (body.user_name || '').trim() || loan.borrower_name || 'เจ้าหน้าที่';
           const existingItems = db.prepare('SELECT * FROM loan_items WHERE loan_id = ? ORDER BY id ASC').all(loanId);
@@ -3962,6 +3977,7 @@ const server = http.createServer(async (req, res) => {
 
       const cleanedCompany = body.customer_company !== undefined ? cleanCompanyName(body.customer_company) : null;
 
+      const returnDocId = `${loanId}-RE`;
       db.exec('BEGIN TRANSACTION');
       try {
         db.prepare(`
@@ -4384,6 +4400,7 @@ const server = http.createServer(async (req, res) => {
       const body = await parseJsonBody(req).catch(() => ({}));
       const returnReceiver = String(body.return_receiver || '').trim();
 
+      const returnDocId = `${loanId}-RE`;
       db.exec('BEGIN TRANSACTION');
       try {
         db.prepare(`
@@ -4421,6 +4438,7 @@ const server = http.createServer(async (req, res) => {
       const loan = db.prepare('SELECT * FROM loans WHERE id = ?').get(loanId);
       if (!loan) return sendJson(res, 404, { error: 'ไม่พบใบยืมนี้' });
 
+      const returnDocId = `${loanId}-RE`;
       db.exec('BEGIN TRANSACTION');
       try {
         db.prepare(`UPDATE loans SET status = 'Delivered' WHERE id = ?`).run(loanId);
@@ -4463,6 +4481,7 @@ const server = http.createServer(async (req, res) => {
 
       const isQcPhase = loan.status === 'Pending_QC' || Boolean(body.is_qc_completion);
 
+      const returnDocId = `${loanId}-RE`;
       db.exec('BEGIN TRANSACTION');
       try {
         for (const ri of returnItems) {
@@ -4547,9 +4566,10 @@ const server = http.createServer(async (req, res) => {
                 `).run(issueText, JSON.stringify(missingAcc), ri.tag_id);
               }
 
+              const returnDocId = `${loanId}-RE`;
               const qcPassText = qcStatus === 'Pass' ? 'ผ่าน (สมบูรณ์)' : 'มีตำหนิ/อุปกรณ์ไม่ครบ';
-              logAssetActivity(db, ri.tag_id, 'QC', 'ตรวจสภาพ QC คืนเครื่อง', `ใบยืม ${loanId} • ผลการตรวจ: ${qcPassText} ${qcNote ? `• ${qcNote}` : ''}`, body.qc_by || 'เจ้าหน้าที่ QC', { loanId, qcStatus, qcNote, missingAcc });
-              logAssetActivity(db, ri.tag_id, 'RETURN', 'รับคืนสินค้าเข้าคลัง Demo', `ใบยืม ${loanId} • รับคืนเข้าคลังเรียบร้อย`, body.received_by || 'เจ้าหน้าที่คลัง', { loanId });
+              logAssetActivity(db, ri.tag_id, 'QC', 'ตรวจสภาพ QC คืนเครื่อง', `ใบยืม ${loanId} • ผลการตรวจ: ${qcPassText} ${qcNote ? `• ${qcNote}` : ''}`, body.qc_by || 'เจ้าหน้าที่ QC', { loanId, returnDocId, qcStatus, qcNote, missingAcc });
+              logAssetActivity(db, ri.tag_id, 'RETURN', 'รับคืนสินค้าเข้าคลัง Demo', `ใบคืน ${returnDocId} (อ้างอิงใบยืม ${loanId}) • รับคืนเข้าคลังเรียบร้อย`, body.received_by || 'เจ้าหน้าที่คลัง', { loanId, returnDocId });
             }
           } else {
             // STEP 1: Receiving from customer -> Send to QC queue or Supplier/Sale Return queue
@@ -4608,17 +4628,20 @@ const server = http.createServer(async (req, res) => {
           nextLoanStatus = hasSupplierOrSaleOnly ? 'Pending_Return_Supplier_Sale' : 'Pending_QC';
         }
 
+        const returnDocId = (nextLoanStatus === 'Returned' || nextLoanStatus === 'Partially_Returned') ? `${loanId}-RE` : '';
         db.prepare(`
           UPDATE loans
           SET after_photos_json = ?,
               return_receiver = COALESCE(NULLIF(?, ''), return_receiver),
               status = ?,
-              return_date = COALESCE(return_date, datetime('now', 'localtime'))
+              return_date = COALESCE(return_date, datetime('now', 'localtime')),
+              return_doc_id = COALESCE(NULLIF(return_doc_id, ''), NULLIF(?, ''))
           WHERE id = ?
         `).run(
           JSON.stringify(combinedAfterPhotos),
           returnReceiver,
           nextLoanStatus,
+          returnDocId,
           loanId
         );
 
@@ -4669,6 +4692,7 @@ const server = http.createServer(async (req, res) => {
       const saleNote = String(body.sale_return_note || '').trim();
       const saleActions = body.sale_actions || {}; // { [tag_id]: 'convert_to_demo' | 'return_to_sale' }
 
+      const returnDocId = `${loanId}-RE`;
       db.exec('BEGIN TRANSACTION');
       try {
         const loanItems = db.prepare('SELECT * FROM loan_items WHERE loan_id = ?').all(loanId);
@@ -4693,7 +4717,7 @@ const server = http.createServer(async (req, res) => {
                 WHERE tag_id = ?
               `).run(it.tag_id);
 
-              logAssetActivity(db, it.tag_id, 'RETURN_SUPPLIER', 'ส่งคืนสินค้าให้ Supplier', `ใบยืม ${loanId} • ผู้ส่ง: ${supplierSender} • ผู้รับ: ${supplierReceiver}${supplierGps ? ` • พิกัด: ${supplierGps}` : ''}`, supplierSender, { loanId, supplierSender, supplierReceiver, supplierGps });
+              logAssetActivity(db, it.tag_id, 'RETURN_SUPPLIER', 'ส่งคืนสินค้าให้ Supplier', `ใบคืน ${returnDocId} (อ้างอิงใบยืม ${loanId}) • ผู้ส่ง: ${supplierSender} • ผู้รับ: ${supplierReceiver}${supplierGps ? ` • พิกัด: ${supplierGps}` : ''}`, supplierSender, { loanId, returnDocId, supplierSender, supplierReceiver, supplierGps });
             }
           } else if (src === 'คลังขาย') {
             const action = saleActions[it.tag_id] === 'convert_to_demo' ? 'convert_to_demo' : 'return_to_sale';
@@ -4728,7 +4752,7 @@ const server = http.createServer(async (req, res) => {
                 `).run(it.tag_id);
               }
               const isDemo = action === 'convert_to_demo';
-              logAssetActivity(db, it.tag_id, 'RETURN_SALE', isDemo ? 'คืนสต็อกและตีเป็น Demo' : 'คืนสินค้าเข้าคลังขาย', `ใบยืม ${loanId} • ผู้ดำเนินการ: ${saleSender}`, saleSender, { loanId, action, saleSender });
+              logAssetActivity(db, it.tag_id, 'RETURN_SALE', isDemo ? 'คืนสต็อกและตีเป็น Demo' : 'คืนสินค้าเข้าคลังขาย', `ใบคืน ${returnDocId} (อ้างอิงใบยืม ${loanId}) • ผู้ดำเนินการ: ${saleSender}`, saleSender, { loanId, returnDocId, action, saleSender });
             }
           }
         }
@@ -4755,7 +4779,8 @@ const server = http.createServer(async (req, res) => {
               sale_return_note = COALESCE(NULLIF(?, ''), sale_return_note),
               sale_return_action_json = ?,
               status = ?,
-              return_date = COALESCE(return_date, datetime('now', 'localtime'))
+              return_date = COALESCE(return_date, datetime('now', 'localtime')),
+              return_doc_id = COALESCE(NULLIF(return_doc_id, ''), ?)
           WHERE id = ?
         `).run(
           supplierReceiver,
@@ -4771,6 +4796,7 @@ const server = http.createServer(async (req, res) => {
           saleNote,
           JSON.stringify(saleActions),
           finalStatus,
+          returnDocId,
           loanId
         );
 
@@ -4901,6 +4927,7 @@ const server = http.createServer(async (req, res) => {
           l.supplier_return_timestamp,
           l.sale_return_timestamp,
           l.status AS loan_status,
+          l.return_doc_id,
           l.created_at,
           l.after_photos_json
         FROM loan_items li
@@ -4915,6 +4942,7 @@ const server = http.createServer(async (req, res) => {
           ...r,
           returned_at: itemReturnedAt,
           returned: Boolean(r.returned),
+          return_doc_id: r.return_doc_id || ((Boolean(r.returned) || ['Returned', 'Partially_Returned'].includes(r.loan_status)) ? `${r.loan_id}-RE` : ''),
           source: r.source_snapshot || asset.source || 'Demo',
           source_snapshot: r.source_snapshot || asset.source || 'Demo',
           loan_accessories: JSON.parse(r.loan_accessories_json || '[]')
@@ -5044,14 +5072,15 @@ const server = http.createServer(async (req, res) => {
           if (lr.returned || lr.loan_status === 'Returned') {
             const retAction = lr.return_action || '';
             const retTime = lr.returned_at || lr.return_date || `${lr.checkout_date} 17:00:00`;
+            const returnDocId = `${lr.loan_id}-RE`;
             if (retAction === 'return_to_supplier') {
-              logAssetActivity(db, tagId, 'RETURN_SUPPLIER', `ส่งคืนสินค้าให้ Supplier`, `ใบยืม ${lr.loan_id} • ผู้ส่ง: ${lr.supplier_return_sender || lr.borrower_name} • ผู้รับ: ${lr.supplier_return_receiver || 'Supplier'}`, lr.supplier_return_sender || lr.borrower_name, { loanId: lr.loan_id }, lr.supplier_return_timestamp || retTime);
+              logAssetActivity(db, tagId, 'RETURN_SUPPLIER', `ส่งคืนสินค้าให้ Supplier`, `ใบคืน ${returnDocId} (อ้างอิงใบยืม ${lr.loan_id}) • ผู้ส่ง: ${lr.supplier_return_sender || lr.borrower_name} • ผู้รับ: ${lr.supplier_return_receiver || 'Supplier'}`, lr.supplier_return_sender || lr.borrower_name, { loanId: lr.loan_id, returnDocId }, lr.supplier_return_timestamp || retTime);
             } else if (retAction === 'convert_to_demo') {
-              logAssetActivity(db, tagId, 'RETURN_SALE', `คืนสต็อกและตีเป็น Demo`, `ใบยืม ${lr.loan_id} • ตีเข้าคลัง Demo เรียบร้อย`, lr.sale_return_sender || lr.borrower_name, { loanId: lr.loan_id }, retTime);
+              logAssetActivity(db, tagId, 'RETURN_SALE', `คืนสต็อกและตีเป็น Demo`, `ใบคืน ${returnDocId} (อ้างอิงใบยืม ${lr.loan_id}) • ตีเข้าคลัง Demo เรียบร้อย`, lr.sale_return_sender || lr.borrower_name, { loanId: lr.loan_id, returnDocId }, retTime);
             } else if (retAction === 'return_to_sale') {
-              logAssetActivity(db, tagId, 'RETURN_SALE', `คืนสินค้าเข้าคลังขาย`, `ใบยืม ${lr.loan_id} • คืนเข้าคลังขายปกติ`, lr.sale_return_sender || lr.borrower_name, { loanId: lr.loan_id }, retTime);
+              logAssetActivity(db, tagId, 'RETURN_SALE', `คืนสินค้าเข้าคลังขาย`, `ใบคืน ${returnDocId} (อ้างอิงใบยืม ${lr.loan_id}) • คืนเข้าคลังขายปกติ`, lr.sale_return_sender || lr.borrower_name, { loanId: lr.loan_id, returnDocId }, retTime);
             } else {
-              logAssetActivity(db, tagId, 'RETURN', `รับคืนสินค้าเข้าคลัง Demo`, `ใบยืม ${lr.loan_id} • รับคืนเข้าคลังเรียบร้อย`, lr.borrower_name, { loanId: lr.loan_id }, retTime);
+              logAssetActivity(db, tagId, 'RETURN', `รับคืนสินค้าเข้าคลัง Demo`, `ใบคืน ${returnDocId} (อ้างอิงใบยืม ${lr.loan_id}) • รับคืนเข้าคลังเรียบร้อย`, lr.borrower_name, { loanId: lr.loan_id, returnDocId }, retTime);
             }
           }
         }
@@ -5136,10 +5165,23 @@ const server = http.createServer(async (req, res) => {
         console.warn('Audit logs self-heal warning:', e.message);
       }
 
-      const logs = existingLogs.map(l => ({
-        ...l,
-        metadata: JSON.parse(l.metadata_json || '{}')
-      }));
+      const logs = existingLogs.map(l => {
+        const meta = JSON.parse(l.metadata_json || '{}');
+        let details = l.details || '';
+        if (['RETURN', 'RETURN_SUPPLIER', 'RETURN_SALE'].includes(l.action_type) && meta.loanId) {
+          if (!meta.returnDocId) {
+            meta.returnDocId = `${meta.loanId}-RE`;
+          }
+          if (details.startsWith(`ใบยืม ${meta.loanId}`)) {
+            details = details.replace(`ใบยืม ${meta.loanId}`, `ใบคืน ${meta.returnDocId} (อ้างอิงใบยืม ${meta.loanId})`);
+          }
+        }
+        return {
+          ...l,
+          details,
+          metadata: meta
+        };
+      });
 
       return sendJson(res, 200, {
         tag_id: tagId,
@@ -5343,6 +5385,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 400, { error: 'ไม่สามารถลบเครื่องที่กำลังถูกยืมอยู่ได้' });
       }
 
+      const returnDocId = `${loanId}-RE`;
       db.exec('BEGIN TRANSACTION');
       try {
         db.prepare('DELETE FROM loan_items WHERE tag_id = ?').run(tagId);

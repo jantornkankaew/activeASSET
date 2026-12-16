@@ -2052,9 +2052,9 @@ function renderReturnedView() {
           </td>
           <td style="text-align:right;">
             <div style="display:flex; justify-content:flex-end; gap:6px; align-items:center;">
-              <button type="button" class="btn btn-sm btn-outline" data-open-return-slip="${escapeHtml(l.id)}" title="คลิกเพื่อเปิดพิมพ์ใบคืนสินค้า" style="font-size:11px; padding:2px 7px; color:#0f766e; border-color:#99f6e4; background:#f0fdfa; display:inline-flex; align-items:center; gap:4px;">
+              <button type="button" class="btn btn-sm btn-outline" data-open-return-slip="${escapeHtml(l.id)}" title="คลิกเพื่อเปิดพิมพ์ใบคืนสินค้า (${escapeHtml(l.return_doc_id || `${l.id}-RE`)})" style="font-size:11px; padding:2px 7px; color:#0f766e; border-color:#99f6e4; background:#f0fdfa; display:inline-flex; align-items:center; gap:4px;">
                 ${APP_ICONS.printer}
-                <span>ใบคืน</span>
+                <span>ใบคืน (${escapeHtml(l.return_doc_id || `${l.id}-RE`)})</span>
               </button>
               <span style="display:inline-block; font-size:11.5px; font-weight:600; color:#15803d; background:#f0fdf4; border:1px solid #bbf7d0; padding:2px 8px; border-radius:6px;">✓ คืนครบแล้ว</span>
             </div>
@@ -12712,7 +12712,7 @@ function setupSupplierSaleReturnModal() {
 
       applyServerState(data);
       dialog?.close();
-      showToast(`✅ บันทึกส่งคืนและออกใบคืน (${loanId}) เรียบร้อยแล้ว`);
+      showToast(`✅ บันทึกส่งคืนและออกใบคืน (${loanId}-RE) เรียบร้อยแล้ว`);
 
       // Immediately open Return Slip modal
       openReturnSlipModal(loanId);
@@ -13204,7 +13204,8 @@ function openSupplierSaleReturnModal(loanId) {
 function renderReturnSlipSheet(loan, sizeClass = 'size-a4') {
   const company = state.companySettings || {};
   const companyLogo = company.company_logo || '';
-  const qrSvg = generateQrSvg(loan.id);
+  const returnDocId = loan.return_doc_id || `${loan.id}-RE`;
+  const qrSvg = generateQrSvg(returnDocId);
 
   const items = loan.items || [];
   const supplierItems = items.filter(it => (it.source_snapshot || 'Demo') === 'Supplier');
@@ -13400,14 +13401,18 @@ function renderReturnSlipSheet(loan, sizeClass = 'size-a4') {
           </div>
           <div class="gp-meta-block-wrap">
             ${qrSvg ? `
-              <div class="gp-doc-qr-wrap" title="สแกนรหัสเอกสาร: ${escapeHtml(loan.id)}">
+              <div class="gp-doc-qr-wrap" title="สแกนรหัสเอกสาร: ${escapeHtml(returnDocId)}">
                 ${qrSvg}
               </div>
             ` : ''}
             <div class="gp-meta-table">
               <div class="gp-meta-row">
                 <span class="gp-meta-lbl">เลขที่เอกสาร:</span>
-                <span class="gp-meta-val gp-meta-id">${escapeHtml(loan.id)}</span>
+                <span class="gp-meta-val gp-meta-id">${escapeHtml(returnDocId)}</span>
+              </div>
+              <div class="gp-meta-row">
+                <span class="gp-meta-lbl">อ้างอิงใบยืม:</span>
+                <span class="gp-meta-val">${escapeHtml(loan.id)}</span>
               </div>
               <div class="gp-meta-row">
                 <span class="gp-meta-lbl">วันที่ส่งคืน:</span>
@@ -13504,8 +13509,9 @@ function openReturnSlipModal(loanId) {
   const dialog = document.getElementById('returnSlipDialog');
   if (!dialog) return;
 
+  const returnDocId = loan.return_doc_id || `${loan.id}-RE`;
   const badgeEl = document.getElementById('returnSlipLoanBadge');
-  if (badgeEl) badgeEl.textContent = `${loan.id} (ใบคืน)`;
+  if (badgeEl) badgeEl.textContent = `${returnDocId} (ใบคืน)`;
 
   const container = document.getElementById('returnSlipPreviewContainer');
   const printMount = document.getElementById('printMount');
@@ -18245,6 +18251,7 @@ function setupEventListeners() {
 
       const accList = Array.isArray(h.loan_accessories) ? h.loan_accessories : [];
       const accText = accList.length > 0 ? accList.join(', ') : '';
+      const returnDocId = h.return_doc_id || (isReturnedComplete && h.loan_id ? `${h.loan_id}-RE` : '');
 
       rowsHtml += `
         <tr>
@@ -18262,7 +18269,7 @@ function setupEventListeners() {
             ${h.borrower_phone ? `<div class="lib-borrower-role">${escapeHtml(h.borrower_phone)}</div>` : ''}
           </td>
           <td>
-            <div style="display:flex; align-items:center; gap:6px; overflow:hidden;">
+            <div style="display:flex; align-items:center; gap:6px; overflow:hidden; flex-wrap:wrap;">
               ${h.loan_id ? `
                 <button type="button" class="doc-link-pill lib-loan-link" data-open-loan="${escapeHtml(h.loan_id)}" title="คลิกเพื่อเปิดดูใบยืมจริง ${escapeHtml(h.loan_id)}">
                   <span>${escapeHtml(h.loan_id)}</span>
@@ -18273,6 +18280,16 @@ function setupEventListeners() {
                   </svg>
                 </button>
               ` : '<span class="lib-loan-slip-tag">LOAN</span>'}
+              ${returnDocId ? `
+                <button type="button" class="doc-link-pill" data-open-return-slip="${escapeHtml(h.loan_id)}" style="background:#f0fdfa; color:#0f766e; border-color:#99f6e4;" title="คลิกเพื่อเปิดดูใบคืนสินค้า ${escapeHtml(returnDocId)}">
+                  <span>${escapeHtml(returnDocId)}</span>
+                  <svg class="doc-link-icon" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                    <polyline points="15 3 21 3 21 9"></polyline>
+                    <line x1="10" y1="14" x2="21" y2="3"></line>
+                  </svg>
+                </button>
+              ` : ''}
               <span class="lib-company-name" title="${escapeHtml(h.customer_company || h.customer_name || '')}">
                 ${escapeHtml(h.customer_company || h.customer_name || '—')}
               </span>
@@ -18456,6 +18473,7 @@ function setupEventListeners() {
       const cfg = typeConfig[item.action_type] || { icon: APP_ICONS.activity, pointCls: 'type-update', badgeCls: 'type-update', badgeText: item.action_type || 'กิจกรรม' };
       const meta = item.metadata || {};
       const loanId = meta.loanId || '';
+      const returnDocId = meta.returnDocId || (['RETURN', 'RETURN_SUPPLIER', 'RETURN_SALE'].includes(item.action_type) && loanId ? `${loanId}-RE` : '');
       const timeStr = item.created_at ? formatDateTimeThai(item.created_at) : '-';
 
       // Minimal inline diffs (ไม่ใส่กรอบการ์ดซ้ำซ้อน)
@@ -18488,6 +18506,16 @@ function setupEventListeners() {
           <div class="audit-action-body">
             <div class="audit-action-lead">
               <span class="audit-action-title">${escapeHtml(item.action_title || '')}</span>
+              ${returnDocId && loanId ? `
+                <button type="button" class="doc-link-pill" data-open-return-slip="${escapeHtml(loanId)}" style="font-size:11px; padding:1px 7px; background:#f0fdfa; color:#0f766e; border-color:#99f6e4;" title="เปิดดูใบคืนสินค้า ${escapeHtml(returnDocId)}">
+                  <span>${escapeHtml(returnDocId)}</span>
+                  <svg class="doc-link-icon" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                    <polyline points="15 3 21 3 21 9"></polyline>
+                    <line x1="10" y1="14" x2="21" y2="3"></line>
+                  </svg>
+                </button>
+              ` : ''}
               ${loanId ? `
                 <button type="button" class="doc-link-pill" data-open-loan="${escapeHtml(loanId)}" style="font-size:11px; padding:1px 7px;" title="เปิดดูใบยืม ${escapeHtml(loanId)}">
                   <span>${escapeHtml(loanId)}</span>
