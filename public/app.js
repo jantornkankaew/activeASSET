@@ -13466,7 +13466,6 @@ function renderReturnSlipSheet(loan, sizeClass = 'size-a4') {
         <div class="gp-header-doc">
           <div class="gp-doc-heading">
             <h1 class="gp-title">ใบส่งคืนสินค้า / RETURN PASS</h1>
-            <span class="gp-sheet-badge copy" style="background:#0284c7; color:#fff;">ใบคืนสินค้า • RETURN RECEIPT</span>
           </div>
           <div class="gp-meta-block-wrap">
             ${qrSvg ? `
