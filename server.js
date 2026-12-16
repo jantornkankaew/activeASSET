@@ -353,6 +353,24 @@ try {
   `);
 } catch (e) {}
 
+// Backfill Supplier assets that have already been returned to Supplier -> status = 'Returned_Supplier'
+try {
+  db.exec(`
+    UPDATE assets
+    SET status = 'Returned_Supplier',
+        updated_at = datetime('now', 'localtime')
+    WHERE source = 'Supplier'
+      AND status = 'Available'
+      AND (current_loan_id IS NULL OR current_loan_id = '')
+      AND EXISTS (
+        SELECT 1 FROM loan_items li
+        JOIN loans l ON li.loan_id = l.id
+        WHERE li.tag_id = assets.tag_id
+          AND (li.return_action = 'return_to_supplier' OR (li.returned = 1 AND l.status = 'Returned'))
+      );
+  `);
+} catch (e) {}
+
 // Users & Corporate Authentication Table
 db.exec(`
   CREATE TABLE IF NOT EXISTS users (
@@ -4765,7 +4783,7 @@ const server = http.createServer(async (req, res) => {
             if (it.tag_id) {
               db.prepare(`
                 UPDATE assets
-                SET status = 'Available',
+                SET status = 'Returned_Supplier',
                     current_loan_id = NULL,
                     updated_at = datetime('now', 'localtime')
                 WHERE tag_id = ?

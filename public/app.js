@@ -2190,6 +2190,16 @@ function getAssetWorkflowStatus(asset) {
       calloutBadge: 'จำหน่ายออกจากระบบแล้ว'
     };
   }
+  if (asset.status === 'Returned_Supplier') {
+    return {
+      text: 'คืนแล้ว',
+      pillCls: 'disposed',
+      dotCls: 'gray',
+      indicatorCls: 'gray',
+      badgeIcon: APP_ICONS.check,
+      calloutBadge: 'ส่งคืน Supplier แล้ว'
+    };
+  }
 
   const activeLoan = asset.active_loan || (asset.current_loan_id && Array.isArray(state.loans) ? state.loans.find(l => l.id === asset.current_loan_id) : null);
   const loanStatus = activeLoan?.status || '';
@@ -2373,10 +2383,11 @@ function renderStockView() {
       const cardsHtml = groupAssets.map(a => {
         const isAvailable = a.status === 'Available';
         const isDisposed = a.status === 'Disposed';
+        const isReturnedSupplier = a.status === 'Returned_Supplier';
         const wf = getAssetWorkflowStatus(a);
         const sourceClass = getSourceClass(a.source);
         const accessories = a.accessories || [];
-        const hasLoan = !isAvailable && !isDisposed && a.active_loan;
+        const hasLoan = !isAvailable && !isDisposed && !isReturnedSupplier && a.active_loan;
         const deviceSvg = getDeviceCategorySvg(a.category, a.model);
 
         // Remove redundant brand from model name if it already starts with brand
@@ -2392,7 +2403,7 @@ function renderStockView() {
         }
 
         return `
-          <div class="asset-stock-card ${isAvailable ? 'is-avail' : (isDisposed ? 'is-disposed' : 'is-loaned')} is-clickable" data-open-asset-tag="${escapeHtml(a.tag_id)}" title="คลิกดูรายละเอียด ${escapeHtml(displayModel)} (S/N: ${escapeHtml(a.serial_no || '-')})">
+          <div class="asset-stock-card ${isAvailable ? 'is-avail' : ((isDisposed || isReturnedSupplier) ? 'is-disposed' : 'is-loaned')} is-clickable" data-open-asset-tag="${escapeHtml(a.tag_id)}" title="คลิกดูรายละเอียด ${escapeHtml(displayModel)} (S/N: ${escapeHtml(a.serial_no || '-')})">
             <!-- Top Row: Tag ID + Location + Status -->
             <div class="asset-card-top-bar">
               <div class="asset-top-tags">
