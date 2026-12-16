@@ -26338,3 +26338,132 @@ html.is-unauthenticated .app-shell {
   font-size: 32px;
   margin-bottom: 8px;
 }
+
+/* Grouped Story ("ต้นเรื่อง") in Audit Log */
+.audit-story-group {
+  position: relative;
+  margin-bottom: 14px;
+}
+
+.audit-story-group:last-child {
+  margin-bottom: 0;
+}
+
+.audit-story-point {
+  top: 14px;
+}
+
+.audit-story-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.audit-story-header {
+  background: #f8fafc;
+  padding: 10px 14px;
+  border-bottom: 1px solid #e2e8f0;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s ease;
+}
+
+.audit-story-header:hover {
+  background: #f1f5f9;
+}
+
+.audit-story-group.is-collapsed .audit-story-header {
+  border-bottom: none;
+}
+
+.audit-story-group.is-collapsed .audit-story-steps {
+  display: none;
+}
+
+.audit-story-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.audit-story-docs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.audit-story-arrow {
+  color: #94a3b8;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.audit-story-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.audit-story-count {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.audit-story-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+  font-size: 12px;
+  color: #475569;
+}
+
+.audit-story-dates {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: #64748b;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.audit-story-steps {
+  position: relative;
+  padding: 10px 12px 10px 36px;
+  background: #ffffff;
+}
+
+.audit-story-steps::before {
+  content: '';
+  position: absolute;
+  top: 20px;
+  bottom: 20px;
+  left: 20px;
+  width: 2px;
+  background: #e2e8f0;
+}
+
+.audit-log-item.is-story-step {
+  margin-bottom: 2px;
+}
+
+.audit-log-item.is-story-step .audit-log-point {
+  left: -27px;
+  top: 9px;
+  width: 22px;
+  height: 22px;
+}
+
+.audit-log-item.is-story-step .audit-log-point svg {
+  width: 11px;
+  height: 11px;
+}
+
+.audit-log-item.is-story-step .audit-log-row {
+  padding: 6px 8px 8px 6px;
+}

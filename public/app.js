@@ -18521,21 +18521,34 @@ function setupEventListeners() {
       REACTIVATE: { icon: APP_ICONS.returnInbound, pointCls: 'type-reactivate', badgeCls: 'type-reactivate', badgeText: 'นำกลับเข้าคลัง' }
     };
 
-    // Sort strictly by Date & Time (เรียงลำดับตามวันที่เวลา)
-    const sorted = [...logs].sort((a, b) => {
-      const tA = new Date((a.created_at || '').replace(' ', 'T')).getTime() || 0;
-      const tB = new Date((b.created_at || '').replace(' ', 'T')).getTime() || 0;
-      return state.auditLogSortOrder === 'asc' ? tA - tB : tB - tA;
-    });
+    const getItemTime = (it) => new Date((it.created_at || '').replace(' ', 'T')).getTime() || 0;
+    const stageWeight = {
+      LOAN_RESERVED: 1,
+      DISPATCH: 2,
+      DELIVER: 3,
+      UPDATE: 4,
+      QC: 5,
+      RETURN: 6,
+      RETURN_SUPPLIER: 6,
+      RETURN_SALE: 6
+    };
 
-    timeline.innerHTML = sorted.map(item => {
+    const extractLoanId = (item) => {
+      const meta = item.metadata || {};
+      if (meta.loanId) return String(meta.loanId).trim();
+      const text = `${item.action_title || ''} ${item.details || ''}`;
+      const match = text.match(/LOAN-\d{6}-\d{3,}/i);
+      return match ? match[0].toUpperCase() : '';
+    };
+
+    const renderAuditItemHtml = (item, inStory = false) => {
       const cfg = typeConfig[item.action_type] || { icon: APP_ICONS.activity, pointCls: 'type-update', badgeCls: 'type-update', badgeText: item.action_type || 'กิจกรรม' };
       const meta = item.metadata || {};
-      const loanId = meta.loanId || '';
+      const loanId = extractLoanId(item);
       const returnDocId = meta.returnDocId || (['RETURN', 'RETURN_SUPPLIER', 'RETURN_SALE'].includes(item.action_type) && loanId ? `${loanId}-RE` : '');
       const timeStr = item.created_at ? formatDateTimeThai(item.created_at) : '-';
 
-      const docPillsHtml = `
+      const docPillsHtml = inStory ? '' : `
         ${returnDocId && loanId ? `
           <button type="button" class="doc-link-pill" data-open-return-slip="${escapeHtml(loanId)}" style="font-size:11px; padding:1px 7px; background:#f0fdfa; color:#0f766e; border-color:#99f6e4;" title="เปิดดูใบคืนสินค้า ${escapeHtml(returnDocId)}">
             <span>ใบคืน: ${escapeHtml(returnDocId)}</span>
@@ -18558,7 +18571,6 @@ function setupEventListeners() {
         ` : ''}
       `.trim();
 
-      // Minimal inline diffs (ไม่ใส่กรอบการ์ดซ้ำซ้อน)
       let bodyHtml = '';
       if (Array.isArray(meta.changesList) && meta.changesList.length > 0) {
         bodyHtml = `
@@ -18581,15 +18593,26 @@ function setupEventListeners() {
         `;
       } else {
         let detailsText = item.details || '';
-        // If details already repeats action_title, clean it up
         if (item.action_title && detailsText.startsWith(item.action_title)) {
           detailsText = detailsText.substring(item.action_title.length).replace(/^[ •\-]+/, '');
         }
+        if (inStory && loanId) {
+          // Strip redundant document prefix inside a story since header already shows it clearly
+          detailsText = detailsText
+            .replace(new RegExp(`^ใบคืน:?\\s*${loanId}-RE\\s*(?:\\(อ้างอิงใบยืม:?\\s*${loanId}\\))?\\s*[•\\-]?\\s*`, 'i'), '')
+            .replace(new RegExp(`^ใบยืม:?\\s*${loanId}\\s*[•\\-]?\\s*`, 'i'), '')
+            .replace(new RegExp(`^ใบคืน:?\\s*${loanId}-RE\\s*[•\\-]?\\s*`, 'i'), '')
+            .trim();
+        }
+
+        const cleanTitle = inStory && loanId
+          ? (item.action_title || '').replace(new RegExp(`\\s*\\(${loanId}(?:-RE)?\\)\\s*$`, 'i'), '').trim()
+          : (item.action_title || '');
 
         bodyHtml = `
           <div class="audit-action-body">
             <div class="audit-action-lead">
-              <span class="audit-action-title">${escapeHtml(item.action_title || '')}</span>
+              <span class="audit-action-title">${escapeHtml(cleanTitle)}</span>
               ${docPillsHtml}
             </div>
             ${detailsText ? `<div class="audit-action-desc">${escapeHtml(detailsText)}</div>` : ''}
@@ -18607,11 +18630,10 @@ function setupEventListeners() {
         extraBadgesHtml += `<span class="badge" style="background:${isPass ? '#dcfce7' : '#fee2e2'}; color:${isPass ? '#15803d' : '#b91c1c'}; border:1px solid ${isPass ? '#bbf7d0' : '#fecaca'}; font-size:10.5px; padding:1px 6px;">${isPass ? 'QC: ผ่าน' : 'QC: มีตำหนิ'}</span>`;
       }
 
-      // Who made the change (บอกชัดเจน กระชับ ไม่กินพื้นที่)
       const actorName = (item.actor_name || '').trim() || 'จันทร ก้านแก้ว';
 
       return `
-        <div class="audit-log-item">
+        <div class="audit-log-item ${inStory ? 'is-story-step' : ''}">
           <div class="audit-log-point ${cfg.pointCls}">${cfg.icon}</div>
           <div class="audit-log-row">
             <div class="audit-row-header">
@@ -18625,6 +18647,134 @@ function setupEventListeners() {
             <div class="audit-row-footer">
               <span class="audit-actor-name" style="display:inline-flex; align-items:center; gap:4px;">${APP_ICONS.user} โดย <strong>${escapeHtml(actorName)}</strong></span>
               ${extraBadgesHtml ? `<div class="audit-row-badges">${extraBadgesHtml}</div>` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    };
+
+    // Group events by Loan Story ("ต้นเรื่อง")
+    const storyMap = new Map();
+    const entries = [];
+
+    for (const item of logs) {
+      const loanId = extractLoanId(item);
+      const t = getItemTime(item);
+      if (loanId) {
+        if (!storyMap.has(loanId)) {
+          const group = { type: 'story', loanId, items: [], minTime: t, maxTime: t };
+          storyMap.set(loanId, group);
+          entries.push(group);
+        }
+        const group = storyMap.get(loanId);
+        group.items.push(item);
+        if (t < group.minTime) group.minTime = t;
+        if (t > group.maxTime) group.maxTime = t;
+      } else {
+        entries.push({ type: 'single', item, minTime: t, maxTime: t });
+      }
+    }
+
+    // Sort top-level entries (stories + standalone events)
+    entries.sort((a, b) => {
+      const tA = state.auditLogSortOrder === 'asc' ? a.minTime : a.maxTime;
+      const tB = state.auditLogSortOrder === 'asc' ? b.minTime : b.maxTime;
+      return state.auditLogSortOrder === 'asc' ? tA - tB : tB - tA;
+    });
+
+    timeline.innerHTML = entries.map(entry => {
+      if (entry.type === 'single') {
+        return renderAuditItemHtml(entry.item, false);
+      }
+
+      // Sort steps inside a story chronologically from start (ยืม) -> end (คืน)
+      const storyItems = [...entry.items].sort((a, b) => {
+        const tA = getItemTime(a);
+        const tB = getItemTime(b);
+        if (tA !== tB) return tA - tB;
+        const wA = stageWeight[a.action_type] || 4;
+        const wB = stageWeight[b.action_type] || 4;
+        return wA - wB;
+      });
+
+      const loanId = entry.loanId;
+      const loanObj = (state.loans || []).find(l => l.id === loanId);
+      const hasReturnEvent = storyItems.some(it => ['RETURN', 'RETURN_SUPPLIER', 'RETURN_SALE'].includes(it.action_type));
+      const hasQcEvent = storyItems.some(it => it.action_type === 'QC');
+      const hasDeliverEvent = storyItems.some(it => it.action_type === 'DELIVER');
+      const hasDispatchEvent = storyItems.some(it => it.action_type === 'DISPATCH');
+
+      const returnMetaItem = storyItems.find(it => it.metadata && it.metadata.returnDocId);
+      const returnDocId = (returnMetaItem && returnMetaItem.metadata.returnDocId)
+        || (loanObj && loanObj.return_doc_id)
+        || (hasReturnEvent || (loanObj && loanObj.status === 'Returned') ? `${loanId}-RE` : '');
+
+      let storyStatusText = 'ระบุในใบยืม';
+      let storyStatusCls = 'type-loan';
+      if (hasReturnEvent || (loanObj && loanObj.status === 'Returned')) {
+        storyStatusText = '✓ คืนเรียบร้อย';
+        storyStatusCls = 'type-return';
+      } else if (hasQcEvent || (loanObj && loanObj.status === 'Pending_QC')) {
+        storyStatusText = 'ตรวจ QC / รอคืน';
+        storyStatusCls = 'type-qc';
+      } else if (hasDeliverEvent || (loanObj && loanObj.status === 'Delivered')) {
+        storyStatusText = 'กำลังยืมใช้งาน';
+        storyStatusCls = 'type-deliver';
+      } else if (hasDispatchEvent || (loanObj && loanObj.status === 'Dispatched')) {
+        storyStatusText = 'จัดของ / รอส่งมอบ';
+        storyStatusCls = 'type-dispatch';
+      }
+
+      const reservedItem = storyItems.find(it => it.action_type === 'LOAN_RESERVED');
+      const customerName = loanObj
+        ? (loanObj.customer_company ? `${loanObj.customer_company}${loanObj.customer_name ? ` (${loanObj.customer_name})` : ''}` : (loanObj.customer_name || '-'))
+        : (reservedItem?.metadata?.customer || '');
+      const borrowerName = loanObj ? (loanObj.borrower_name || '') : (reservedItem?.actor_name || '');
+
+      const startStr = storyItems[0]?.created_at ? formatShortDate(storyItems[0].created_at.slice(0, 10)) : '';
+      const endStr = storyItems[storyItems.length - 1]?.created_at ? formatShortDate(storyItems[storyItems.length - 1].created_at.slice(0, 10)) : '';
+      const dateSpan = startStr && endStr && startStr !== endStr ? `${startStr} → ${endStr}` : startStr;
+
+      return `
+        <div class="audit-story-group">
+          <div class="audit-log-point type-loan audit-story-point">${APP_ICONS.note}</div>
+          <div class="audit-story-card">
+            <div class="audit-story-header" onclick="this.closest('.audit-story-group').classList.toggle('is-collapsed')">
+              <div class="audit-story-header-top">
+                <div class="audit-story-docs">
+                  <button type="button" class="doc-link-pill" data-open-loan="${escapeHtml(loanId)}" onclick="event.stopPropagation();" style="font-size:11.5px; padding:2px 8px;" title="เปิดดูใบยืม ${escapeHtml(loanId)}">
+                    <span>ใบยืม: ${escapeHtml(loanId)}</span>
+                    <svg class="doc-link-icon" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                      <polyline points="15 3 21 3 21 9"></polyline>
+                      <line x1="10" y1="14" x2="21" y2="3"></line>
+                    </svg>
+                  </button>
+                  ${returnDocId ? `
+                    <span class="audit-story-arrow">➔</span>
+                    <button type="button" class="doc-link-pill" data-open-return-slip="${escapeHtml(loanId)}" onclick="event.stopPropagation();" style="font-size:11.5px; padding:2px 8px; background:#f0fdfa; color:#0f766e; border-color:#99f6e4;" title="เปิดดูใบคืนสินค้า ${escapeHtml(returnDocId)}">
+                      <span>ใบคืน: ${escapeHtml(returnDocId)}</span>
+                      <svg class="doc-link-icon" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                        <polyline points="15 3 21 3 21 9"></polyline>
+                        <line x1="10" y1="14" x2="21" y2="3"></line>
+                      </svg>
+                    </button>
+                  ` : ''}
+                </div>
+                <div class="audit-story-badges">
+                  <span class="audit-log-badge ${storyStatusCls}">${storyStatusText}</span>
+                  <span class="audit-story-count">${storyItems.length} ขั้นตอน ▾</span>
+                </div>
+              </div>
+              <div class="audit-story-meta">
+                ${customerName ? `<span class="audit-story-cust"><strong>ลูกค้า:</strong> ${escapeHtml(customerName)}</span>` : ''}
+                ${borrowerName ? `<span class="audit-story-borrower"><strong>ผู้ยืม/Sales:</strong> ${escapeHtml(borrowerName)}</span>` : ''}
+                ${dateSpan ? `<span class="audit-story-dates">${escapeHtml(dateSpan)}</span>` : ''}
+              </div>
+            </div>
+            <div class="audit-story-steps">
+              ${storyItems.map(it => renderAuditItemHtml(it, true)).join('')}
             </div>
           </div>
         </div>
