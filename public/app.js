@@ -13497,12 +13497,9 @@ function renderReturnSlipSheet(loan, sizeClass = 'size-a4') {
       </div>
 
       <div class="gp-info-grid">
-        <div class="gp-info-item"><span class="gp-info-lbl">ลูกค้า:</span> <span class="gp-info-val">${escapeHtml(loan.customer_name || '-')}${loan.customer_phone ? ` <span class="gp-phone">(${escapeHtml(loan.customer_phone)})</span>` : ''}</span></div>
-        <div class="gp-info-item"><span class="gp-info-lbl">บริษัท:</span> <span class="gp-info-val">${escapeHtml(loan.customer_company || '-')}</span></div>
-        <div class="gp-info-item"><span class="gp-info-lbl">ผู้ยืม / Sales:</span> <span class="gp-info-val">${escapeHtml(loan.borrower_name)}</span></div>
-        <div class="gp-info-item"><span class="gp-info-lbl">วัตถุประสงค์:</span> <span class="gp-info-val">${escapeHtml(loan.purpose || 'Demo')}</span></div>
         <div class="gp-info-item"><span class="gp-info-lbl">ผู้ส่งคืน:</span> <span class="gp-info-val">${escapeHtml(primarySender)}</span></div>
         <div class="gp-info-item"><span class="gp-info-lbl">ผู้รับคืน:</span> <span class="gp-info-val">${escapeHtml(primaryReceiver)}</span></div>
+        <div class="gp-info-item"><span class="gp-info-lbl">ผู้ยืม / Sales:</span> <span class="gp-info-val">${escapeHtml(loan.borrower_name)}</span></div>
       </div>
 
       <div class="gp-table-wrap">
