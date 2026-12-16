@@ -13497,7 +13497,6 @@ function renderReturnSlipSheet(loan, sizeClass = 'size-a4') {
       </div>
 
       <div class="gp-info-grid">
-        <div class="gp-info-item"><span class="gp-info-lbl">ผู้ส่งคืน:</span> <span class="gp-info-val">${escapeHtml(primarySender)}</span></div>
         <div class="gp-info-item"><span class="gp-info-lbl">ผู้รับคืน:</span> <span class="gp-info-val">${escapeHtml(primaryReceiver)}</span></div>
         <div class="gp-info-item"><span class="gp-info-lbl">ผู้ยืม / Sales:</span> <span class="gp-info-val">${escapeHtml(loan.borrower_name)}</span></div>
       </div>
