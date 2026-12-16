@@ -18741,10 +18741,10 @@ function setupEventListeners() {
         <div class="audit-story-group">
           <div class="audit-log-point type-loan audit-story-point">${APP_ICONS.note}</div>
           <div class="audit-story-card">
-            <div class="audit-story-header" onclick="this.closest('.audit-story-group').classList.toggle('is-collapsed')">
+            <div class="audit-story-header" onclick="if (!event.target.closest('button, a, .doc-link-pill')) this.closest('.audit-story-group').classList.toggle('is-collapsed')">
               <div class="audit-story-header-top">
                 <div class="audit-story-docs">
-                  <button type="button" class="doc-link-pill" data-open-loan="${escapeHtml(loanId)}" onclick="event.stopPropagation();" style="font-size:11.5px; padding:2px 8px;" title="เปิดดูใบยืม ${escapeHtml(loanId)}">
+                  <button type="button" class="doc-link-pill" data-open-loan="${escapeHtml(loanId)}" style="font-size:11.5px; padding:2px 8px;" title="เปิดดูใบยืม ${escapeHtml(loanId)}">
                     <span>ใบยืม: ${escapeHtml(loanId)}</span>
                     <svg class="doc-link-icon" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
@@ -18754,7 +18754,7 @@ function setupEventListeners() {
                   </button>
                   ${returnDocId ? `
                     <span class="audit-story-arrow">➔</span>
-                    <button type="button" class="doc-link-pill" data-open-return-slip="${escapeHtml(loanId)}" onclick="event.stopPropagation();" style="font-size:11.5px; padding:2px 8px; background:#f0fdfa; color:#0f766e; border-color:#99f6e4;" title="เปิดดูใบคืนสินค้า ${escapeHtml(returnDocId)}">
+                    <button type="button" class="doc-link-pill" data-open-return-slip="${escapeHtml(loanId)}" style="font-size:11.5px; padding:2px 8px; background:#f0fdfa; color:#0f766e; border-color:#99f6e4;" title="เปิดดูใบคืนสินค้า ${escapeHtml(returnDocId)}">
                       <span>ใบคืน: ${escapeHtml(returnDocId)}</span>
                       <svg class="doc-link-icon" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
