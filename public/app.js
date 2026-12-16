@@ -18522,15 +18522,16 @@ function setupEventListeners() {
     };
 
     const getItemTime = (it) => new Date((it.created_at || '').replace(' ', 'T')).getTime() || 0;
-    const stageWeight = {
-      LOAN_RESERVED: 1,
-      DISPATCH: 2,
-      DELIVER: 3,
-      UPDATE: 4,
-      QC: 5,
-      RETURN: 6,
-      RETURN_SUPPLIER: 6,
-      RETURN_SALE: 6
+    const getStageWeight = (it) => {
+      const t = it.action_type;
+      if (t === 'LOAN_RESERVED') return 10;
+      if (t === 'DISPATCH') return 20;
+      if (t === 'DELIVER') return 30;
+      if (t === 'UPDATE') return 35;
+      if (t === 'RETURN' && (it.action_title || '').includes('รอตรวจ QC')) return 40;
+      if (t === 'QC') return 50;
+      if (t === 'RETURN' || t === 'RETURN_SUPPLIER' || t === 'RETURN_SALE') return 60;
+      return 38;
     };
 
     const extractLoanId = (item) => {
@@ -18687,14 +18688,15 @@ function setupEventListeners() {
         return renderAuditItemHtml(entry.item, false);
       }
 
-      // Sort steps inside a story chronologically from start (ยืม) -> end (คืน)
+      // Sort steps inside a story strictly by Process Order (ยืม -> จัดของ -> ส่งมอบ -> รับคืนรอ QC -> ตรวจ QC -> คืนเข้าคลัง/Supplier)
       const storyItems = [...entry.items].sort((a, b) => {
+        const wA = getStageWeight(a);
+        const wB = getStageWeight(b);
+        if (wA !== wB) return wA - wB;
         const tA = getItemTime(a);
         const tB = getItemTime(b);
         if (tA !== tB) return tA - tB;
-        const wA = stageWeight[a.action_type] || 4;
-        const wB = stageWeight[b.action_type] || 4;
-        return wA - wB;
+        return (Number(a.id) || 0) - (Number(b.id) || 0);
       });
 
       const loanId = entry.loanId;
