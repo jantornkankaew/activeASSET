@@ -779,6 +779,16 @@ function syncNavigationFromHash() {
   const type = parts[0];
   const param = parts.slice(1).join(':');
 
+  // When hash changes (e.g. Browser Back), close print/returnSlip dialogs if no longer active in hash
+  const printDlgEl = document.getElementById('printDialog');
+  if (printDlgEl && printDlgEl.hasAttribute('open') && !(type === 'modal' && param.startsWith('print-'))) {
+    smoothCloseDialog(printDlgEl);
+  }
+  const returnSlipDlgEl = document.getElementById('returnSlipDialog');
+  if (returnSlipDlgEl && returnSlipDlgEl.hasAttribute('open') && !(type === 'modal' && param.startsWith('return-slip-'))) {
+    smoothCloseDialog(returnSlipDlgEl);
+  }
+
   if (type === 'modal' && param) {
     sessionStorage.setItem('activeasset_active_modal', param);
     if (param === 'create') {
@@ -805,7 +815,10 @@ function syncNavigationFromHash() {
       }
     } else if (param.startsWith('asset-')) {
       const tagId = decodeURIComponent(param.replace('asset-', ''));
-      openAssetDetailModal(tagId);
+      const assetDlgEl = document.getElementById('assetDetailModalDialog');
+      if (!(assetDlgEl && assetDlgEl.hasAttribute('open') && state.currentDetailTagId === tagId)) {
+        openAssetDetailModal(tagId);
+      }
     }
   } else if (['kanban', 'list', 'returned', 'stock'].includes(type)) {
     sessionStorage.removeItem('activeasset_active_modal');
@@ -20360,9 +20373,14 @@ function setupEventListeners() {
     }
 
     if (prevDlg && prevDlg.hasAttribute('open')) {
-      // The parent modal was active underneath all along!
+      // The parent modal was active underneath all along! Update hash silently without triggering hashchange reset
       if (modalParam) {
-        updateUrlHash('modal', modalParam);
+        try {
+          history.replaceState(null, '', `#modal:${modalParam}`);
+          sessionStorage.setItem('activeasset_active_modal', modalParam);
+        } catch (_) {
+          updateUrlHash('modal', modalParam);
+        }
       }
       return;
     }
